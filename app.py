@@ -1,19 +1,25 @@
 """Read-only MCP replay and a review workpaper for one financial example."""
 import asyncio
 import json
+import os
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import BoundedSemaphore
 from urllib.parse import parse_qs, urlsplit
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.server import MCPServer
+try:
+    from mcp.server import MCPServer
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as MCPServer
 
 from live import QUESTIONS, fetch
 
 ROOT = Path(__file__).resolve().parent
+QUERY_SLOTS = BoundedSemaphore(3)
 server = MCPServer("Financial MCP Review")
 QUESTION = {
     "ticker": "AAPL", "metric": "net_income", "period_type": "quarter",
@@ -74,9 +80,11 @@ async def run(case, ticker):
             if name not in {item.name for item in listing.tools}:
                 raise RuntimeError("Financial statements tool was not discovered")
             result = await session.call_tool(name, arguments)
-            if result.is_error:
+            if getattr(result, "is_error", getattr(result, "isError", False)):
                 raise RuntimeError("MCP tool call failed")
-            payload = result.structured_content or json.loads(result.content[0].text)
+            payload = (getattr(result, "structured_content", None)
+                       or getattr(result, "structuredContent", None)
+                       or json.loads(result.content[0].text))
     if case in QUESTIONS:
         return {**payload, "tool": name, "arguments": arguments}
     return review(payload["records"], picks[case])
@@ -106,15 +114,20 @@ class Handler(BaseHTTPRequestHandler):
         if case in QUESTIONS and not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,15}", ticker):
             self.respond(b'{"error":"Enter a valid Yahoo Finance stock symbol."}', "application/json", 400)
             return
+        if not QUERY_SLOTS.acquire(blocking=False):
+            self.respond(b'{"error":"The server is busy. Please retry shortly."}', "application/json", 429)
+            return
         try:
             result = asyncio.run(asyncio.wait_for(run(case, ticker), timeout=65))
             self.respond(json.dumps(result).encode(), "application/json")
-        except Exception as error:
-            self.respond(json.dumps({"error": str(error)}).encode(), "application/json", 502)
+        except Exception:
+            self.respond(json.dumps({"error": "The data provider or MCP tool did not complete the query. Please retry."}).encode(), "application/json", 502)
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["serve"]:
         server.run(transport="stdio")
     else:
-        ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8772), Handler).serve_forever()
+        host = os.environ.get("FINANCIAL_MCP_BIND", "127.0.0.1")
+        port = int(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("PORT", "8772"))
+        ThreadingHTTPServer((host, port), Handler).serve_forever()
