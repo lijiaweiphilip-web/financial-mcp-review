@@ -7,10 +7,8 @@
 ## Try the query interface
 
 1. Click **Open in GitHub Codespaces** and create a codespace. GitHub sign-in and available Codespaces quota are required.
-2. The project installs its dependencies and starts the app on port **8772**. If the app tab does not open, use **Ports → Financial MCP Review → Open in Browser**.
+2. Wait for setup to finish. Codespaces starts the app automatically on port **8772**. If the app tab does not open, use **Ports → Financial MCP Review → Open in Browser**.
 3. Enter a Yahoo Finance ticker (for example, **AAPL**, **MSFT**, **SAP.DE**, or **7203.T**), choose a question, then click **Run review**. Click **Download workpaper** to save the evidence and checks as JSON.
-
-If the forwarded page returns 502 after the codespace finishes building, open its terminal and run `.venv/bin/python app.py`, then reopen port **8772**. This also gives you a foreground server log.
 
 The app runs inside your codespace. Each live query calls a read-only MCP tool over stdio and fetches financial data for that ticker from Yahoo Finance through yfinance. No financial data API key is needed.
 
