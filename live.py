@@ -50,10 +50,6 @@ def fetch(case: str, ticker: str) -> dict:
                 "reason": "This adapter retrieves current snapshots, which cannot establish filing availability as of a past date."}
     stock = yf.Ticker(ticker)
     encoded = quote(ticker, safe="")
-    try:
-        currency = stock.get_info().get("financialCurrency")
-    except Exception:
-        currency = None
     tables = {}
     checks = {}
     for metric in metrics:
@@ -77,7 +73,7 @@ def fetch(case: str, ticker: str) -> dict:
         period_end = latest.date().isoformat()
         value = int(value)
         issuer_fact = ISSUER_CURRENCY_FACTS.get((ticker, metric, period_type, period_end, value))
-        reported_currency = currency
+        reported_currency = None
         currency_basis = "Yahoo Finance financialCurrency"
         currency_source_url = None
         if not reported_currency and issuer_fact is not None:
@@ -95,6 +91,14 @@ def fetch(case: str, ticker: str) -> dict:
                           else f"https://finance.yahoo.com/quote/{encoded}/cash-flow/",
         })
         checks[metric] = "pass"
+    unresolved = [row for row in result["evidence"] if not row["currency"]]
+    if unresolved:
+        try:
+            currency = stock.get_info().get("financialCurrency")
+        except Exception:
+            currency = None
+        for row in unresolved:
+            row["currency"] = currency
     dates = {row["period_end"] for row in result["evidence"]}
     aligned = len(dates) <= 1
     if not aligned:
