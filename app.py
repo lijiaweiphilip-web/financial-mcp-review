@@ -9,6 +9,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.server import MCPServer
 
+from live import QUESTIONS, fetch
+
 ROOT = Path(__file__).resolve().parent
 server = MCPServer("Financial MCP Review")
 QUESTION = {
@@ -28,6 +30,12 @@ RECORDS = [
 def financial_statements(ticker: str) -> dict:
     """Return annual and quarterly synthetic replay records for inspection."""
     return {"records": [row for row in RECORDS if row["ticker"] == ticker.upper()]}
+
+
+@server.tool()
+def aapl_live_statement(case: str) -> dict:
+    """Return the evidence workpaper for an allowlisted AAPL statement question."""
+    return fetch(case)
 
 
 def review(records, evidence_id):
@@ -52,16 +60,20 @@ def review(records, evidence_id):
 async def run(case):
     picks = {"annual": "annual-1", "quarter": "quarter-1", "missing": "missing"}
     params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve()), "serve"])
+    name = "aapl_live_statement" if case in QUESTIONS else "financial_statements"
+    arguments = {"case": case} if case in QUESTIONS else {"ticker": QUESTION["ticker"]}
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as session:
             await session.initialize()
             listing = await session.list_tools()
-            if "financial_statements" not in {item.name for item in listing.tools}:
+            if name not in {item.name for item in listing.tools}:
                 raise RuntimeError("Financial statements tool was not discovered")
-            result = await session.call_tool("financial_statements", {"ticker": QUESTION["ticker"]})
+            result = await session.call_tool(name, arguments)
             if result.is_error:
                 raise RuntimeError("MCP tool call failed")
             payload = result.structured_content or json.loads(result.content[0].text)
+    if case in QUESTIONS:
+        return {**payload, "tool": name, "arguments": arguments}
     return review(payload["records"], picks[case])
 
 
@@ -81,11 +93,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         case = self.path.removeprefix("/review/")
-        if self.path != f"/review/{case}" or case not in {"annual", "quarter", "missing"}:
+        if self.path != f"/review/{case}" or case not in {"annual", "quarter", "missing", *QUESTIONS}:
             self.respond(b"Unknown scenario", "text/plain", 404)
             return
         try:
-            result = asyncio.run(asyncio.wait_for(run(case), timeout=25))
+            result = asyncio.run(asyncio.wait_for(run(case), timeout=65))
             self.respond(json.dumps(result).encode(), "application/json")
         except Exception as error:
             self.respond(json.dumps({"error": str(error)}).encode(), "application/json", 502)
@@ -95,4 +107,4 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["serve"]:
         server.run(transport="stdio")
     else:
-        ThreadingHTTPServer(("127.0.0.1", 8772), Handler).serve_forever()
+        ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8772), Handler).serve_forever()
