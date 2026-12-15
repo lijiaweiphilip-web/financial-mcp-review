@@ -1,9 +1,11 @@
 """Read-only MCP replay and a review workpaper for one financial example."""
 import asyncio
 import json
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -33,9 +35,12 @@ def financial_statements(ticker: str) -> dict:
 
 
 @server.tool()
-def aapl_live_statement(case: str) -> dict:
-    """Return the evidence workpaper for an allowlisted AAPL statement question."""
-    return fetch(case)
+def live_statement(case: str, ticker: str) -> dict:
+    """Return the evidence workpaper for an allowlisted statement question and ticker."""
+    ticker = ticker.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,15}", ticker):
+        raise ValueError("Invalid ticker symbol")
+    return fetch(case, ticker)
 
 
 def review(records, evidence_id):
@@ -57,11 +62,11 @@ def review(records, evidence_id):
     }
 
 
-async def run(case):
+async def run(case, ticker):
     picks = {"annual": "annual-1", "quarter": "quarter-1", "missing": "missing"}
     params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve()), "serve"])
-    name = "aapl_live_statement" if case in QUESTIONS else "financial_statements"
-    arguments = {"case": case} if case in QUESTIONS else {"ticker": QUESTION["ticker"]}
+    name = "live_statement" if case in QUESTIONS else "financial_statements"
+    arguments = {"case": case, "ticker": ticker} if case in QUESTIONS else {"ticker": QUESTION["ticker"]}
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as session:
             await session.initialize()
@@ -92,12 +97,17 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(b"Not found", "text/plain", 404)
 
     def do_POST(self):
-        case = self.path.removeprefix("/review/")
-        if self.path != f"/review/{case}" or case not in {"annual", "quarter", "missing", *QUESTIONS}:
+        url = urlsplit(self.path)
+        case = url.path.removeprefix("/review/")
+        if url.path != f"/review/{case}" or case not in {"annual", "quarter", "missing", *QUESTIONS}:
             self.respond(b"Unknown scenario", "text/plain", 404)
             return
+        ticker = parse_qs(url.query, keep_blank_values=True).get("ticker", ["AAPL"])[0].strip().upper()
+        if case in QUESTIONS and not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,15}", ticker):
+            self.respond(b'{"error":"Enter a valid Yahoo Finance stock symbol."}', "application/json", 400)
+            return
         try:
-            result = asyncio.run(asyncio.wait_for(run(case), timeout=65))
+            result = asyncio.run(asyncio.wait_for(run(case, ticker), timeout=65))
             self.respond(json.dumps(result).encode(), "application/json")
         except Exception as error:
             self.respond(json.dumps({"error": str(error)}).encode(), "application/json", 502)

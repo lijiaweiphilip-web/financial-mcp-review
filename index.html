@@ -4,14 +4,14 @@
 *{box-sizing:border-box}body{margin:0;background:#f5f6f3;color:#172b2b;font:16px/1.5 system-ui}
 main{max-width:920px;margin:auto;padding:50px 24px}h1{font-size:clamp(28px,5vw,46px);margin:0;letter-spacing:-.04em}
 p{color:#4a6060}header{border-bottom:1px solid #bccbc5;padding-bottom:24px;margin-bottom:24px}
-label{display:block;font-weight:650;margin-bottom:8px}select,button{font:inherit;padding:9px 12px;border-radius:7px}
+label{display:block;font-weight:650;margin-bottom:8px}input,select,button{font:inherit;padding:9px 12px;border-radius:7px}
 select{background:white;border:1px solid #94aaa3}button{border:0;background:#176456;color:white;margin:0 5px 5px 0}
 button:disabled{opacity:.5}section{margin-top:28px;border-top:1px solid #bccbc5;padding-top:15px}
 dl{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:5px 16px}dd{margin:0}#evidence{white-space:pre-line}
 pre{padding:14px;background:#e7eeea;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<main><header><h1>Financial MCP Review</h1><p>Inspect AAPL financial statement evidence from Yahoo Finance, or replay a synthetic period mismatch.</p></header>
-<form><label for="case">Scenario</label><select id="case"><optgroup label="Live AAPL statements"><option value="live-quarter">Latest quarterly operating revenue and net income</option><option value="live-total-revenue">Latest quarterly total revenue</option><option value="live-annual">Latest annual net income</option><option value="live-cashflow">Latest quarterly operating cash flow</option><option value="live-asof">Latest reported revenue as of 1 August 2025</option></optgroup><optgroup label="Synthetic replay">
+<main><header><h1>Financial MCP Review</h1><p>Inspect company financial statement evidence from Yahoo Finance, or replay a synthetic period mismatch.</p></header>
+<form><label for="ticker">Yahoo Finance ticker</label><input id="ticker" value="AAPL" maxlength="16" placeholder="e.g. MSFT, SAP.DE"><label for="case">Scenario</label><select id="case"><optgroup label="Live financial statements"><option value="live-quarter">Latest quarterly operating revenue and net income</option><option value="live-total-revenue">Latest quarterly total revenue</option><option value="live-annual">Latest annual net income</option><option value="live-cashflow">Latest quarterly operating cash flow</option><option value="live-asof">Latest reported revenue as of 1 August 2025</option></optgroup><optgroup label="Synthetic replay">
 <option value="annual">Annual record with the same period end</option><option value="quarter">Matching quarterly record</option><option value="missing">Missing record</option></optgroup></select>
 <button id="run">Run review</button></form>
 <p id="status" role="status"></p>
@@ -24,14 +24,14 @@ let workpaper;
 form.addEventListener('submit',async event=>{
  event.preventDefault();run.disabled=true;panel.hidden=true;status.textContent='Calling the local MCP tool…';
  try{
-  const response=await fetch('/review/'+document.querySelector('select').value,{method:'POST'});
+  const response=await fetch('/review/'+document.querySelector('select').value+'?'+new URLSearchParams({ticker:document.querySelector('#ticker').value}),{method:'POST'});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Review failed');
   workpaper=data;const labels={verified:'Evidence aligned with the request',mismatch:'Evidence mismatch',insufficient_evidence:'Insufficient evidence'};
   document.querySelector('#verdict').textContent=labels[data.verdict];
   const e=data.evidence;
   document.querySelector('#evidence').textContent=Array.isArray(e) ?
    [data.request.question, ...e.map(row=>row.provider_field+' · '+row.period_type+' ending '+row.period_end+
-    ' · '+row.currency+' '+row.value.toLocaleString('en-US')), data.reason].filter(Boolean).join('\n') : e?
+    ' · '+(row.currency ?? 'Currency unavailable')+' '+row.value.toLocaleString('en-US')), data.reason].filter(Boolean).join('\n') : e?
    'Candidate: '+e.id+' · '+e.period_type+' · '+e.period_start+' to '+e.period_end+' · USD '+e.value.toLocaleString('en-US'):
    'The selected record was not returned by the tool.';
   const checks=document.querySelector('#checks');checks.replaceChildren();

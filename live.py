@@ -1,5 +1,6 @@
-"""Yahoo Finance adapter for a small set of AAPL statement workpapers."""
+"""Yahoo Finance adapter for a small set of financial statement workpapers."""
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 import pandas as pd
 import yfinance as yf
@@ -23,9 +24,9 @@ FIELDS = {
 }
 
 
-def fetch(case: str) -> dict:
+def fetch(case: str, ticker: str) -> dict:
     question, period_type, metrics = QUESTIONS[case]
-    request = {"ticker": "AAPL", "question": question, "period_type": period_type,
+    request = {"ticker": ticker, "question": question.replace("AAPL", ticker), "period_type": period_type,
                "metrics": list(metrics)}
     result = {
         "request": request, "data_mode": "live_yahoo_finance",
@@ -38,7 +39,12 @@ def fetch(case: str) -> dict:
         return {**result, "verdict": "insufficient_evidence",
                 "checks": {"filing_available_on_requested_date": "missing"},
                 "reason": "This adapter retrieves current snapshots, which cannot establish filing availability as of a past date."}
-    stock = yf.Ticker("AAPL")
+    stock = yf.Ticker(ticker)
+    encoded = quote(ticker, safe="")
+    try:
+        currency = stock.get_info().get("financialCurrency")
+    except Exception:
+        currency = None
     tables = {}
     checks = {}
     for metric in metrics:
@@ -60,14 +66,14 @@ def fetch(case: str) -> dict:
             checks[metric] = "missing_latest_period_value"
             continue
         result["evidence"].append({
-            "ticker": "AAPL", "metric": metric, "provider_field": field,
+            "ticker": ticker, "metric": metric, "provider_field": field,
             "provider_table": attribute, "period_type": period_type,
             "period_end": latest.date().isoformat(),
-            "currency": "USD", "currency_basis": "AAPL reporting currency",
+            "currency": currency, "currency_basis": "Yahoo Finance financialCurrency",
             "value": int(value),
-            "source_url": "https://finance.yahoo.com/quote/AAPL/financials/"
+            "source_url": f"https://finance.yahoo.com/quote/{encoded}/financials/"
                           if attribute.endswith("income_stmt")
-                          else "https://finance.yahoo.com/quote/AAPL/cash-flow/",
+                          else f"https://finance.yahoo.com/quote/{encoded}/cash-flow/",
         })
         checks[metric] = "pass"
     dates = {row["period_end"] for row in result["evidence"]}
@@ -75,6 +81,9 @@ def fetch(case: str) -> dict:
     if not aligned:
         checks["period_alignment"] = "mismatch"
     all_present = len(result["evidence"]) == len(metrics)
+    if result["evidence"] and not currency:
+        checks["reporting_currency"] = "missing"
+        all_present = False
     result["checks"] = checks
     result["verdict"] = "verified" if all_present and aligned else "insufficient_evidence"
     if not all_present or not aligned:
