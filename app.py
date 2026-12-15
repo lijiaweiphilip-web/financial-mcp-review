@@ -122,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(json.dumps(result).encode(), "application/json")
         except Exception:
             self.respond(json.dumps({"error": "The data provider or MCP tool did not complete the query. Please retry."}).encode(), "application/json", 502)
+        finally:
+            QUERY_SLOTS.release()
 
 
 if __name__ == "__main__":
