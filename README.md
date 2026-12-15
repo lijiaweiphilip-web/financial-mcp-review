@@ -2,9 +2,15 @@
 
 **Query company financial statements through MCP and inspect the evidence behind each result.**
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/lijiaweiphilip-web/financial-mcp-review?quickstart=1)
+## Live demo
 
-## Try the query interface
+**[Open the public stock query app](https://financial-mcp-review.onrender.com/)**
+
+Enter a Yahoo Finance ticker, select a question, and click **Run review**. No sign-in or Codespace is required. The free hosted service may take longer to respond after it has been idle.
+
+## Run in GitHub Codespaces
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/lijiaweiphilip-web/financial-mcp-review?quickstart=1)
 
 1. Click **Open in GitHub Codespaces** and create a codespace. GitHub sign-in and available Codespaces quota are required.
 2. Wait for setup to finish. Codespaces starts the app automatically on port **8772**. If the app tab does not open, use **Ports → Financial MCP Review → Open in Browser**.
