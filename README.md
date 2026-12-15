@@ -1,6 +1,24 @@
 # Financial MCP Review
 
-A local browser workbench for calling financial tools over MCP and inspecting the evidence behind an answer.
+**Query AAPL financial statements through MCP and inspect the evidence behind each result.**
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/lijiaweiphilip-web/financial-mcp-review?quickstart=1)
+
+## Try the query interface
+
+1. Click **Open in GitHub Codespaces** and create a codespace. GitHub sign-in and available Codespaces quota are required.
+2. The project installs its dependencies and starts the app on port **8772**. If the app tab does not open, use **Ports → Financial MCP Review → Open in Browser**.
+3. Select **Latest quarterly operating revenue and net income**, then click **Run review**. Click **Download workpaper** to save the evidence and checks as JSON.
+
+The app starts inside your codespace. Each live query calls a read-only MCP tool over stdio and fetches AAPL data from Yahoo Finance through yfinance. No financial data API key is needed.
+
+| Try this | What you can check |
+| --- | --- |
+| Latest quarterly versus annual net income | The same period-end date may refer to different reporting periods. |
+| Quarterly operating cash flow | The source table, exact provider field, period and units. |
+| Latest quarterly total revenue | The app reports a missing field when the exact provider field is absent. |
+| Revenue as of a past date | The app reports insufficient evidence when a current snapshot cannot establish filing availability on that date. |
+| Synthetic annual, quarterly or missing evidence | Reproduce a mismatch, a pass and an insufficient-evidence result without market data. |
 
 ## Run locally
 
@@ -11,24 +29,10 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open http://127.0.0.1:8772. To use another local port, run `python app.py 8774`.
+Open [http://127.0.0.1:8772](http://127.0.0.1:8772). The app binds to loopback. To use another port, run `python app.py 8774`.
 
-## Live AAPL statements
+## How it works
 
-Choose a predefined question and run the review. The browser calls the local application, which discovers and invokes a read-only MCP tool over stdio. The tool queries Yahoo Finance through yfinance. The downloadable JSON workpaper includes the provider table, field, reporting period, currency, retrieval time and check results. This version uses predefined questions and does not ask an LLM to interpret prompts.
+**Browser → local web app → MCP client → Python MCP server → yfinance**
 
-| Scenario | What the checker does |
-| --- | --- |
-| Latest quarter | Reads quarterly operating revenue and net income from the same period. |
-| Latest annual period | Reads net income from the annual income statement. |
-| Latest quarterly cash flow | Reads operating cash flow from the quarterly cash flow statement. |
-| Latest quarterly total revenue | Looks for the provider's exact Total Revenue field. It does not substitute Operating Revenue. |
-| Historical as-of date | Returns insufficient evidence because the adapter cannot verify filing availability on that past date. |
-
-During a browser run, the annual and quarterly income statements shared the same period-end date, despite representing different reporting periods. The quarterly snapshot exposed Operating Revenue but did not expose Total Revenue. Provider schemas and data can change. Verification in this app means that the selected provider record aligns with the request; it is not independent verification against the original filing.
-
-The live mode needs network access and no API key. The repository does not ship raw Yahoo Finance snapshots. See the [yfinance project notes](https://github.com/ranaroussi/yfinance) for data-use context.
-
-## Synthetic replay
-
-The three replay scenarios use synthetic values. Select annual evidence to see a period mismatch, quarterly evidence to see a pass, or missing evidence to see an insufficient-evidence verdict. These scenarios illustrate record alignment and do not evaluate an LLM's evidence selection.
+Records include the provider table and field, reporting period, currency, value, and retrieval time. The replay values are synthetic. Live results are provider snapshots, and the checks cover request-to-record alignment without independently verifying company disclosures. The interface uses a small set of predefined questions. No Yahoo Finance snapshots are distributed in this repository. See the [yfinance data-use notes](https://github.com/ranaroussi/yfinance).
