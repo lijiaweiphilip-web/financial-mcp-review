@@ -1,0 +1,98 @@
+"""Read-only MCP replay and a review workpaper for one financial example."""
+import asyncio
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from mcp.server import MCPServer
+
+ROOT = Path(__file__).resolve().parent
+server = MCPServer("Financial MCP Review")
+QUESTION = {
+    "ticker": "AAPL", "metric": "net_income", "period_type": "quarter",
+    "period_end": "2025-09-30", "unit": "USD",
+}
+# Synthetic values illustrate an observed error pattern, not company filings.
+RECORDS = [
+    {**QUESTION, "id": "annual-1", "period_type": "annual",
+     "period_start": "2024-10-01", "value": 110_000_000_000},
+    {**QUESTION, "id": "quarter-1", "period_start": "2025-07-01",
+     "value": 28_000_000_000},
+]
+
+
+@server.tool()
+def financial_statements(ticker: str) -> dict:
+    """Return annual and quarterly synthetic replay records for inspection."""
+    return {"records": [row for row in RECORDS if row["ticker"] == ticker.upper()]}
+
+
+def review(records, evidence_id):
+    evidence = next((r for r in records if r["id"] == evidence_id), None)
+    checks = {
+        key: ("missing" if evidence is None else
+              "pass" if evidence.get(key) == expected else "mismatch")
+        for key, expected in QUESTION.items()
+    }
+    verdict = ("insufficient_evidence" if evidence is None else
+               "verified" if all(v == "pass" for v in checks.values())
+               else "mismatch")
+    return {
+        "request": QUESTION, "tool": "financial_statements",
+        "arguments": {"ticker": QUESTION["ticker"]}, "candidate_evidence_id": evidence_id,
+        "evidence": evidence, "checks": checks, "verdict": verdict,
+        "data_mode": "synthetic_replay",
+        "scope": "Record and request alignment. No financial or statutory assurance.",
+    }
+
+
+async def run(case):
+    picks = {"annual": "annual-1", "quarter": "quarter-1", "missing": "missing"}
+    params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve()), "serve"])
+    async with stdio_client(params) as (reader, writer):
+        async with ClientSession(reader, writer) as session:
+            await session.initialize()
+            listing = await session.list_tools()
+            if "financial_statements" not in {item.name for item in listing.tools}:
+                raise RuntimeError("Financial statements tool was not discovered")
+            result = await session.call_tool("financial_statements", {"ticker": QUESTION["ticker"]})
+            if result.is_error:
+                raise RuntimeError("MCP tool call failed")
+            payload = result.structured_content or json.loads(result.content[0].text)
+    return review(payload["records"], picks[case])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def respond(self, data, kind, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/":
+            self.respond((ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
+        else:
+            self.respond(b"Not found", "text/plain", 404)
+
+    def do_POST(self):
+        case = self.path.removeprefix("/review/")
+        if self.path != f"/review/{case}" or case not in {"annual", "quarter", "missing"}:
+            self.respond(b"Unknown scenario", "text/plain", 404)
+            return
+        try:
+            result = asyncio.run(asyncio.wait_for(run(case), timeout=25))
+            self.respond(json.dumps(result).encode(), "application/json")
+        except Exception as error:
+            self.respond(json.dumps({"error": str(error)}).encode(), "application/json", 502)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["serve"]:
+        server.run(transport="stdio")
+    else:
+        ThreadingHTTPServer(("127.0.0.1", 8772), Handler).serve_forever()
