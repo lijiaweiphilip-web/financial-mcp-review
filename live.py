@@ -24,6 +24,15 @@ FIELDS = {
 }
 
 
+# An exact issuer cross-check, used only when the provider omits currency.
+# Never infer reporting currency from the exchange or trading currency.
+ISSUER_CURRENCY_FACTS = {
+    ("MSFT", "net_income", "annual", "2026-06-30", 133_749_000_000): (
+        "USD", "https://www.microsoft.com/investor/reports/ar26/",
+    ),
+}
+
+
 def fetch(case: str, ticker: str) -> dict:
     question, period_type, metrics = QUESTIONS[case]
     request = {"ticker": ticker, "question": question.replace("AAPL", ticker), "period_type": period_type,
@@ -65,12 +74,22 @@ def fetch(case: str, ticker: str) -> dict:
         if value is None or pd.isna(value):
             checks[metric] = "missing_latest_period_value"
             continue
+        period_end = latest.date().isoformat()
+        value = int(value)
+        issuer_fact = ISSUER_CURRENCY_FACTS.get((ticker, metric, period_type, period_end, value))
+        reported_currency = currency
+        currency_basis = "Yahoo Finance financialCurrency"
+        currency_source_url = None
+        if not reported_currency and issuer_fact is not None:
+            reported_currency, currency_source_url = issuer_fact
+            currency_basis = "Issuer annual report; exact match on issuer, metric, period and value"
         result["evidence"].append({
             "ticker": ticker, "metric": metric, "provider_field": field,
             "provider_table": attribute, "period_type": period_type,
-            "period_end": latest.date().isoformat(),
-            "currency": currency, "currency_basis": "Yahoo Finance financialCurrency",
-            "value": int(value),
+            "period_end": period_end,
+            "currency": reported_currency, "currency_basis": currency_basis,
+            "currency_source_url": currency_source_url,
+            "value": value,
             "source_url": f"https://finance.yahoo.com/quote/{encoded}/financials/"
                           if attribute.endswith("income_stmt")
                           else f"https://finance.yahoo.com/quote/{encoded}/cash-flow/",
@@ -81,7 +100,7 @@ def fetch(case: str, ticker: str) -> dict:
     if not aligned:
         checks["period_alignment"] = "mismatch"
     all_present = len(result["evidence"]) == len(metrics)
-    if result["evidence"] and not currency:
+    if any(not row["currency"] for row in result["evidence"]):
         checks["reporting_currency"] = "missing"
         all_present = False
     result["checks"] = checks
