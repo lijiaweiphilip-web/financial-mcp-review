@@ -27,6 +27,9 @@ The app runs inside your codespace. Each live query calls a read-only MCP tool o
 | Try this | What you can check |
 | --- | --- |
 | Latest quarterly versus annual net income | The same period-end date may refer to different reporting periods. |
+| Quarterly profitability | Gross profit, operating income and diluted earnings per share. |
+| Quarterly or annual balance sheet | Assets, liabilities and stockholders’ equity. |
+| Annual cash flow and results | Operating cash flow, capital expenditure and free cash flow, or revenue and income. |
 | Quarterly operating cash flow | The source table, exact provider field, period and units. |
 | Latest quarterly total revenue | The app reports a missing field when the exact provider field is absent. |
 | Revenue as of a past date | The app reports insufficient evidence when a current snapshot cannot establish filing availability on that date. |

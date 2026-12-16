@@ -27,7 +27,12 @@ details{margin:14px 0}dt,dd{overflow-wrap:anywhere}
 <div class="query">
 <strong>Try a live example</strong>
 <div class="examples" aria-label="Example tickers"><button type="button" data-example="AAPL">Apple · AAPL</button><button type="button" data-example="SAP.DE">SAP · SAP.DE</button><button type="button" data-example="7203.T">Toyota · 7203.T</button></div>
-<form><div><label for="ticker">Yahoo Finance ticker</label><input id="ticker" value="AAPL" maxlength="16" placeholder="e.g. MSFT, SAP.DE"></div><div><label for="case">Scenario</label><select id="case"><optgroup label="Live financial statements"><option value="live-quarter">Latest quarterly operating revenue and net income</option><option value="live-total-revenue">Latest quarterly total revenue</option><option value="live-annual">Latest annual net income</option><option value="live-cashflow">Latest quarterly operating cash flow</option><option value="live-asof">Latest reported revenue as of 1 August 2025</option></optgroup><optgroup label="Synthetic replay">
+<form><div><label for="ticker">Yahoo Finance ticker</label><input id="ticker" value="AAPL" maxlength="16" placeholder="e.g. MSFT, SAP.DE"></div><div><label for="case">Scenario</label><select id="case"><optgroup label="Live financial statements"><option value="live-quarter">Latest quarterly operating revenue and net income</option><option value="live-total-revenue">Latest quarterly total revenue</option><option value="live-annual">Latest annual net income</option><option value="live-cashflow">Latest quarterly operating cash flow</option><option value="live-profitability">Quarterly gross profit, operating income and diluted EPS</option>
+<option value="live-balance-quarter">Quarterly assets, liabilities and equity</option>
+<option value="live-balance-annual">Annual assets, liabilities and equity</option>
+<option value="live-cashflows-annual">Annual operating cash flow, capex and free cash flow</option>
+<option value="live-results-annual">Annual revenue, operating income and net income</option>
+<option value="live-asof">Latest reported revenue as of 1 August 2025</option></optgroup><optgroup label="Synthetic replay">
 <option value="annual">Annual record with the same period end</option><option value="quarter">Matching quarterly record</option><option value="missing">Missing record</option></optgroup></select></div>
 <button id="run">Run review</button></form>
 <p class="hint">Use an exchange suffix when needed, such as SAP.DE for Germany or 7203.T for Tokyo.</p>
@@ -90,9 +95,10 @@ form.addEventListener('submit',async event=>{
    for(const row of e){
     const item=add(evidence,'div','');item.className='evidence-row';
     add(item,'strong',row.provider_field);
-    add(item,'span',(row.currency ?? 'Currency unavailable')+' '+row.value.toLocaleString('en-US')).className='amount';
+    add(item,'span',(row.currency ?? 'Currency unavailable')+' '+row.value.toLocaleString('en-US', {maximumFractionDigits: 8})+(row.unit==='per_share' ? ' per share' : '')).className='amount';
     const different=row.issuer_period_end && row.issuer_period_end!==row.period_end;
     add(item,'small',different ? 'Issuer period end '+row.issuer_period_end+' · Yahoo Finance label '+row.period_end : row.period_type+' ending '+row.period_end);
+    const source=add(item,'a','Yahoo Finance statement');source.href=row.source_url;
     if(row.currency_source_url){
      const link=add(item,'a','Issuer report and currency evidence');link.href=row.currency_source_url;
     }

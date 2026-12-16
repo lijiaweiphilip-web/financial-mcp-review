@@ -13,6 +13,16 @@ QUESTIONS = {
                     "annual", ("net_income",)),
     "live-cashflow": ("What was AAPL’s operating cash flow in its latest quarter?",
                       "quarter", ("operating_cash_flow",)),
+    "live-profitability": ("What were AAPL’s latest quarterly gross profit, operating income and diluted EPS?",
+                           "quarter", ("gross_profit", "operating_income", "diluted_eps")),
+    "live-balance-quarter": ("What were AAPL’s latest quarterly assets, liabilities and stockholders’ equity?",
+                             "quarter", ("assets", "liabilities", "equity")),
+    "live-balance-annual": ("What were AAPL’s latest annual assets, liabilities and stockholders’ equity?",
+                            "annual", ("assets", "liabilities", "equity")),
+    "live-cashflows-annual": ("What were AAPL’s latest annual operating cash flow, capital expenditure and free cash flow?",
+                              "annual", ("operating_cash_flow", "capex", "free_cash_flow")),
+    "live-results-annual": ("What were AAPL’s latest annual revenue, operating income and net income?",
+                            "annual", ("revenue", "operating_income", "net_income")),
     "live-asof": ("As of 1 August 2025, what was AAPL’s latest reported quarterly revenue?",
                   "quarter", ("revenue",)),
 }
@@ -21,7 +31,16 @@ FIELDS = {
     "revenue": ("income_stmt", "Total Revenue"),
     "net_income": ("income_stmt", "Net Income"),
     "operating_cash_flow": ("cashflow", "Operating Cash Flow"),
+    "gross_profit": ("income_stmt", "Gross Profit"),
+    "operating_income": ("income_stmt", "Operating Income"),
+    "diluted_eps": ("income_stmt", "Diluted EPS"),
+    "assets": ("balance_sheet", "Total Assets"),
+    "liabilities": ("balance_sheet", "Total Liabilities Net Minority Interest"),
+    "equity": ("balance_sheet", "Stockholders Equity"),
+    "capex": ("cashflow", "Capital Expenditure"),
+    "free_cash_flow": ("cashflow", "Free Cash Flow"),
 }
+SOURCE_PAGES = {"income_stmt": "financials", "balance_sheet": "balance-sheet", "cashflow": "cash-flow"}
 
 
 # An exact issuer cross-check, used only when the provider omits currency.
@@ -68,6 +87,7 @@ def fetch(case: str, ticker: str) -> dict:
     checks = {}
     for metric in metrics:
         attribute, field = FIELDS[metric]
+        source_page = SOURCE_PAGES[attribute]
         if period_type == "quarter":
             attribute = f"quarterly_{attribute}"
         if attribute not in tables:
@@ -85,7 +105,8 @@ def fetch(case: str, ticker: str) -> dict:
             checks[metric] = "missing_latest_period_value"
             continue
         period_end = latest.date().isoformat()
-        value = int(value)
+        per_share = metric == "diluted_eps"
+        value = float(value) if per_share else int(value)
         issuer_fact = ISSUER_CURRENCY_FACTS.get((ticker, metric, period_type, period_end, value))
         reported_currency = None
         currency_basis = "Yahoo Finance financialCurrency"
@@ -103,9 +124,8 @@ def fetch(case: str, ticker: str) -> dict:
             "currency": reported_currency, "currency_basis": currency_basis,
             "currency_source_url": currency_source_url,
             "value": value,
-            "source_url": f"https://finance.yahoo.com/quote/{encoded}/financials/"
-                          if attribute.endswith("income_stmt")
-                          else f"https://finance.yahoo.com/quote/{encoded}/cash-flow/",
+            "unit": "per_share" if per_share else "amount",
+            "source_url": f"https://finance.yahoo.com/quote/{encoded}/{source_page}/",
         })
         checks[metric] = "pass"
     unresolved = [row for row in result["evidence"] if not row["currency"]]
