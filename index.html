@@ -10,19 +10,43 @@ button:disabled{opacity:.5}section{margin-top:28px;border-top:1px solid #bccbc5;
 dl{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:5px 16px}dd{margin:0}#evidence{white-space:pre-line}
 form{display:grid;gap:12px;grid-template-columns:1fr 2fr auto;align-items:end}form label{margin:0 0 4px}input,select{width:100%;min-width:0}form button{margin:0}.examples{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.examples button{background:#dceee9;color:#17473e}.evidence-row{padding:12px 0;border-bottom:1px solid #d8e3df}.evidence-row small{display:block;color:#4a6060}.evidence-row a{color:#176456}@media(max-width:680px){form{grid-template-columns:1fr}}pre{padding:14px;background:#e7eeea;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<main><header><h1>Financial MCP Review</h1><p>Query company financial statements through MCP, then see the reporting period, currency and evidence behind each number.</p></header>
+<style>
+body{background:#f6f8f7}header p{max-width:58ch;margin-bottom:0}
+.query{background:#fff;border:1px solid #d4e1dc;border-radius:14px;padding:20px}
+.examples{margin:8px 0 16px}.examples button{margin:0}
+.hint{font-size:.875rem;margin:12px 0 0}
+#status:not(:empty){padding:10px 14px;border-left:3px solid #176456;background:#edf4f1}
+#status[data-state="error"]{border-color:#a73724;background:#fbeee9;color:#762619}
+button:not(:disabled),summary{cursor:pointer}
+:focus-visible{outline:3px solid #376cca;outline-offset:3px}
+.evidence-row{display:grid;gap:4px}
+.evidence-row .amount{font-size:clamp(1.2rem,4vw,1.65rem);font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+details{margin:14px 0}dt,dd{overflow-wrap:anywhere}
+</style>
+<main><header><h1>Financial MCP Review</h1><p>Look up company financial statements and see the reporting period, currency and source behind each figure.</p></header>
+<div class="query">
+<strong>Try a live example</strong>
 <div class="examples" aria-label="Example tickers"><button type="button" data-example="AAPL">Apple · AAPL</button><button type="button" data-example="SAP.DE">SAP · SAP.DE</button><button type="button" data-example="7203.T">Toyota · 7203.T</button></div>
 <form><div><label for="ticker">Yahoo Finance ticker</label><input id="ticker" value="AAPL" maxlength="16" placeholder="e.g. MSFT, SAP.DE"></div><div><label for="case">Scenario</label><select id="case"><optgroup label="Live financial statements"><option value="live-quarter">Latest quarterly operating revenue and net income</option><option value="live-total-revenue">Latest quarterly total revenue</option><option value="live-annual">Latest annual net income</option><option value="live-cashflow">Latest quarterly operating cash flow</option><option value="live-asof">Latest reported revenue as of 1 August 2025</option></optgroup><optgroup label="Synthetic replay">
 <option value="annual">Annual record with the same period end</option><option value="quarter">Matching quarterly record</option><option value="missing">Missing record</option></optgroup></select></div>
 <button id="run">Run review</button></form>
+<p class="hint">Use an exchange suffix when needed, such as SAP.DE for Germany or 7203.T for Tokyo.</p>
+</div>
 <p id="status" role="status"></p>
-<section hidden><h2 id="verdict"></h2><div id="evidence"></div><dl id="checks"></dl>
+<section hidden><h2 id="verdict"></h2><div id="evidence"></div><details><summary>Review checks</summary><dl id="checks"></dl></details>
 <details><summary>View workpaper JSON</summary><pre></pre></details>
 <p><button id="download" type="button">Download workpaper</button></p></section></main>
 <script>
 const form=document.querySelector('form'), run=document.querySelector('#run'), status=document.querySelector('#status'), panel=document.querySelector('section');
+const tickerInput=document.querySelector('#ticker'), scenario=document.querySelector('#case');
+const exampleButtons=document.querySelectorAll('[data-example]');
+const params=new URLSearchParams(location.search);
+const validTicker=/^[A-Z0-9][A-Z0-9.-]{0,15}$/;
+const linkedTicker=(params.get('ticker') ?? '').trim().toUpperCase();
+if(validTicker.test(linkedTicker))tickerInput.value=linkedTicker;
+if([...scenario.options].some(option=>option.value===params.get('case')))scenario.value=params.get('case');
 let workpaper;
-for (const button of document.querySelectorAll('[data-example]')) {
+for (const button of exampleButtons) {
  button.addEventListener('click',()=>{
   if(run.disabled)return;
   document.querySelector('#ticker').value=button.dataset.example;
@@ -31,10 +55,28 @@ for (const button of document.querySelectorAll('[data-example]')) {
  });
 }
 form.addEventListener('submit',async event=>{
- event.preventDefault();run.disabled=true;panel.hidden=true;status.textContent='Calling the local MCP tool…';
+ event.preventDefault();
+ if(run.disabled)return;
+ const ticker=tickerInput.value.trim().toUpperCase(), selectedCase=scenario.value;
+ panel.hidden=true;
+ if(selectedCase.startsWith('live-') && !validTicker.test(ticker)){
+  status.dataset.state='error';
+  status.textContent='Enter a Yahoo Finance ticker such as AAPL, SAP.DE or 7203.T.';
+  tickerInput.focus();
+  return;
+ }
+ tickerInput.value=ticker;
+ const query=new URLSearchParams({case:selectedCase,ticker});
+ history.replaceState(null,'','?'+query);
+ run.disabled=tickerInput.disabled=scenario.disabled=true;
+ for(const button of exampleButtons)button.disabled=true;
+ status.dataset.state='loading';
+ status.textContent=selectedCase.startsWith('live-') ? 'Fetching financial statements for '+ticker+'…' : 'Running the synthetic example…';
  try{
-  const response=await fetch('/review/'+document.querySelector('select').value+'?'+new URLSearchParams({ticker:document.querySelector('#ticker').value}),{method:'POST'});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Review failed');
+  const response=await fetch('/review/'+selectedCase+'?'+query,{method:'POST'});
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('The server is temporarily unavailable. Try Run review again in a moment.');
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Review failed. Try again in a moment.');
   workpaper=data;const labels={verified:'Evidence aligned with the request',mismatch:'Evidence mismatch',insufficient_evidence:'Insufficient evidence'};
   document.querySelector('#verdict').textContent=labels[data.verdict];
   const e=data.evidence;
@@ -47,7 +89,8 @@ form.addEventListener('submit',async event=>{
    add(evidence,'p',data.request.question);
    for(const row of e){
     const item=add(evidence,'div','');item.className='evidence-row';
-    add(item,'strong',row.provider_field+' · '+(row.currency ?? 'Currency unavailable')+' '+row.value.toLocaleString('en-US'));
+    add(item,'strong',row.provider_field);
+    add(item,'span',(row.currency ?? 'Currency unavailable')+' '+row.value.toLocaleString('en-US')).className='amount';
     const different=row.issuer_period_end && row.issuer_period_end!==row.period_end;
     add(item,'small',different ? 'Issuer period end '+row.issuer_period_end+' · Yahoo Finance label '+row.period_end : row.period_type+' ending '+row.period_end);
     if(row.currency_source_url){
@@ -64,8 +107,16 @@ form.addEventListener('submit',async event=>{
    dt.textContent=key.replaceAll('_',' ');dd.textContent=val;checks.append(dt,dd);
   }
   document.querySelector('pre').textContent=JSON.stringify(data,null,2);
-  panel.hidden=false;status.textContent='MCP call completed.';
- }catch(err){status.textContent=err.message;}finally{run.disabled=false;}
+  panel.hidden=false;
+  status.dataset.state='done';
+  status.textContent=selectedCase.startsWith('live-') ? 'Review complete for '+ticker+'.' : 'Synthetic review complete.';
+ }catch(err){
+  status.dataset.state='error';
+  status.textContent=err instanceof TypeError ? 'Could not reach the server. Check your connection and try again.' : err.message;
+ }finally{
+  run.disabled=tickerInput.disabled=scenario.disabled=false;
+  for(const button of exampleButtons)button.disabled=false;
+ }
 });
 document.querySelector('#download').onclick=()=>{
  const url=URL.createObjectURL(new Blob([JSON.stringify(workpaper,null,2)],{type:'application/json'}));

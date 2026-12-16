@@ -6,7 +6,13 @@
 
 **[Open the public stock query app](https://financial-mcp-review.onrender.com/)**
 
-Click **Apple**, **SAP**, or **Toyota** to run a live example. You can also enter a Yahoo Finance ticker, select a question, and click **Run review**. Each result shows its period and currency, with issuer report links where available. Download the JSON workpaper to inspect the tool arguments and checks. No sign-in or Codespace is required. The free hosted service may take longer to respond after it has been idle.
+1. Pick a live example or enter your own Yahoo Finance ticker and financial question.
+2. Click **Run review** to see the figures, reporting periods, currencies, and issuer links where available.
+3. Open **Review checks** to inspect the verdict, or download the JSON workpaper for the tool arguments and evidence.
+
+Prefilled examples: [Apple (AAPL)](https://financial-mcp-review.onrender.com/?case=live-quarter&ticker=AAPL) · [SAP (SAP.DE)](https://financial-mcp-review.onrender.com/?case=live-quarter&ticker=SAP.DE) · [Toyota (7203.T)](https://financial-mcp-review.onrender.com/?case=live-quarter&ticker=7203.T). Copy the address after a query to share its inputs.
+
+The public demo requires no account. The first visit may take longer if the Render service has been idle.
 
 ## Run in GitHub Codespaces
 
