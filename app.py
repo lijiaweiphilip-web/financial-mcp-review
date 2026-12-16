@@ -99,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/":
+        if urlsplit(self.path).path == "/":
             self.respond((ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
         else:
             self.respond(b"Not found", "text/plain", 404)
