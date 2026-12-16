@@ -6,7 +6,7 @@
 
 **[Open the public stock query app](https://financial-mcp-review.onrender.com/)**
 
-Enter a Yahoo Finance ticker, select a question, and click **Run review**. No sign-in or Codespace is required. The free hosted service may take longer to respond after it has been idle.
+Click **Apple**, **SAP**, or **Toyota** to run a live example. You can also enter a Yahoo Finance ticker, select a question, and click **Run review**. Each result shows its period and currency, with issuer report links where available. Download the JSON workpaper to inspect the tool arguments and checks. No sign-in or Codespace is required. The free hosted service may take longer to respond after it has been idle.
 
 ## Run in GitHub Codespaces
 
@@ -41,4 +41,4 @@ Open [http://127.0.0.1:8772](http://127.0.0.1:8772). The app binds to loopback. 
 
 **Browser → local web app → MCP client → Python MCP server → yfinance**
 
-Records include the provider table and field, reporting period, reporting currency, value, and retrieval time. Tickers and statement coverage depend on the provider. Missing fields or reporting currency are surfaced rather than guessed. The replay values are synthetic. Live results are provider snapshots, and the checks cover request-to-record alignment without independently verifying company disclosures. The interface uses a small set of predefined questions. No Yahoo Finance snapshots are distributed in this repository. See the [yfinance data-use notes](https://github.com/ranaroussi/yfinance).
+Records include the provider table and field, reporting period, reporting currency, value, and retrieval time. Tickers and statement coverage depend on the provider. When Yahoo Finance omits reporting currency, selected matching records can use issuer disclosures. The workpaper retains both dates when the issuer fiscal date differs from the provider label. Toyota’s disclosure corroborates the values at its displayed precision. Other missing fields or currencies are shown as insufficient evidence. The replay values are synthetic. Live results are provider snapshots, and the checks cover request-to-record alignment without independently verifying company disclosures. The interface uses a small set of predefined questions. No Yahoo Finance snapshots are distributed in this repository. See the [yfinance data-use notes](https://github.com/ranaroussi/yfinance).
